@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Flaeli (Dragon Silicon)
+/build/
+/obj_dir/
+__pycache__/
+*.py[cod]
+*.vvp
+*.vcd
+*.fst
+*.log
+*.nes
+*.nsf
+*.sid
+*.bin
+*.hex
+*.jsonl
+.env*
+*.pem
+*.key
