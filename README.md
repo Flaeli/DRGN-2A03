@@ -4,6 +4,8 @@
 
 **A Dragon Silicon project by Flaeli & Hyperion**
 
+Developed under Flaeli’s direction with AI assistance from Hyperion and coding agents. AI assistance included writing RTL and test code, debugging, documentation, and release review. See [Provenance](PROVENANCE.md) for the sources and verification process.
+
 An independent Dragon Silicon implementation of the digital NTSC Ricoh RP2A03G: a 6502-family CPU, audio processing unit (APU), DMA arbiter, and controller I/O in synthesizable SystemVerilog. The design keeps the CPU-visible bus cycles explicit, including dummy accesses, and exposes the five unmixed channel levels for integration. The production core has no ROM images, vendor primitives, or third-party HDL dependencies. It is not a complete NES or an official Nintendo or Ricoh product.
 
 ## What it implements

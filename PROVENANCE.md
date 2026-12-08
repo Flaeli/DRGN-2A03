@@ -4,6 +4,10 @@
 
 DRGN-2A03 is an independently implemented, digital NTSC RP2A03G core. Original production HDL, test harnesses and tools are Copyright 2026 Flaeli (Dragon Silicon) and carry `SPDX-License-Identifier: Apache-2.0`. See [LICENSE](LICENSE). This license does not apply to anything fetched into `build/`.
 
+## AI assistance
+
+Flaeli directed the project. Hyperion and AI coding agents contributed to RTL implementation, test harnesses, debugging, documentation, and release review. The release results come from running the standalone suite; they are not estimates or agent self-reports. “Independent” refers to development without borrowing from unauthorized third-party implementations, not to development without AI assistance.
+
 ## Independent development policy
 
 Use published chip specifications, behavioral documentation, public CPU behavior tables, test data and the approved CC0 Breaks die reference. Tests specify observable behavior; they are not a source of production HDL. Do not consult or translate other 6502/NES implementations (including Arlet, `fpga_nes`, MiSTer NES, T65 and Visual6502/Visual 2A03 netlists) when writing or changing this RTL. Document new behavioral sources and keep verification inputs pinned and outside the tracked tree.
