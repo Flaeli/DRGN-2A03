@@ -89,11 +89,19 @@ Measured from a fresh standalone checkout with empty dependency and build caches
 
 The separate Verilator ROM-bench builds emitted nonfatal `TIMESCALEMOD` warnings because the timed bench declares a timescale and the delay-free production modules do not. For an independent rerun with no converted-vector cache reuse, start from a fresh checkout or remove the locally generated `build/cpu-vectors/` directory first.
 
+## FPGA bench validation
+
+The same 13 production RTL files shipped here were fitted in the E3r DragonSound USB integration on an Intel Cyclone 10 LP (`10CL016YE144C8G`). On December 7, 2026, the integrated image passed the JTAG IDCODE and BYPASS checks and loaded into the FPGA without an SVF mismatch. After reset, audio traveled from the FPGA over I²S to a Pico USB audio bridge. Flaeli listened to every segment of the test sequence and confirmed it sounded correct. This was an end-to-end playback check on physical hardware, not an exhaustive electrical or cycle-level test.
+
+In a separate simulation regression, the E3 and E3r board-level I²S renders matched byte for byte across 959,999 signed 16-bit stereo frames at 48 kHz. This compared two simulated builds, **not** a physical FPGA capture against simulation.
+
+The FPGA evidence applies to the integrated build. The standalone release suite above was run in simulation; no new standalone bitstream was fitted or loaded for this release. Board files, bitstreams, and audio are not included.
+
 ## Accuracy boundaries
 
 The instruction vectors check bus address, direction and data per cycle, end registers and specified RAM. They are not an interrupt or DMA oracle. The ROM harness uses a fixed-phase, non-rendering PPU/I/O model with no mapper emulation; the controller ROMs happen to use fixed PRG and a single CHR bank. Controller conflict counts characterize that fixture, not all NES systems. The unstable `$AB` (LXA/ATX) expectation is intentionally the NES `$FF` behavior (A=X=operand); the harness adjusts the expected A/X/N/Z for just that opcode while retaining the vector bus checks. Other undocumented opcodes are deterministic; behavior on every part and at every voltage is not implied.
 
-Only tested timings and contention windows are qualified. Further work includes rare DMC stop/restart races and other 2A03/2A07 revisions. A digital M2 pulse and sampled I/O are not electrical pad timing; there is no oscillator, metastability, analog bus decay or original DAC/output network. The supplied mixer is an approximation, not a recreation of the console’s analog filtering. The standalone qualification is simulation, not board fit, timing closure, or hardware sign-off.
+Only tested timings and contention windows are qualified. Further work includes rare DMC stop/restart races and other 2A03/2A07 revisions. A digital M2 pulse and sampled I/O are not electrical pad timing; there is no oscillator, metastability, analog bus decay or original DAC/output network. The supplied mixer is an approximation, not a recreation of the console’s analog filtering.
 
 ## References and license
 
