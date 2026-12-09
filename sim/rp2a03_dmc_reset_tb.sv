@@ -6,15 +6,18 @@ module rp2a03_dmc_reset_tb;
     always #5 clk=~clk;
     wire [15:0] addr;
     wire rw;
+    wire [6:0] dac;
     reg [7:0] din=0;
+    reg [7:0] direct_load;
     integer boot=0, gets=0, cycle=0, previous_get=0;
-    reg started=0;
+    reg started=0, dac_written=0;
     rp2a03 dut(.clk(clk),.reset(reset),.phi(1'b1),.nirq(1'b1),.nnmi(1'b1),.rdy(1'b1),.test_mode(1'b0),
         .addr(addr),.rw(rw),.dout(),.din(din),.ext_selected(addr>=16'h8000),.joy1(5'b0),.joy2(5'b0),
-        .m2(),.noe1(),.noe2(),.out_pins(),.sqa(),.sqb(),.triangle(),.noise(),.dmc(),.sample(),.unfiltered());
+        .m2(),.noe1(),.noe2(),.out_pins(),.sqa(),.sqb(),.triangle(),.noise(),.dmc(dac),.sample(),.unfiltered());
 
     // Programs selected by the reset vector: cold start, configure and play,
-    // enable without rewriting the config, then trigger a non-looping IRQ.
+    // enable without rewriting the config, trigger a non-looping IRQ, or
+    // load the DAC without starting DMA.
     always @(posedge clk) case (addr)
         16'hfffc: din<=0;
         16'hfffd: din<=8'h80+8'(boot);
@@ -34,12 +37,18 @@ module rp2a03_dmc_reset_tb;
         16'h8205: din<=8'h4c; // Park at $8205 while the looped sample plays.
         16'h8206: din<=8'h05;
         16'h8207: din<=8'h82;
+        16'h8400: din<=8'ha9; // LDA #direct_load
+        16'h8401: din<=direct_load;
+        16'h8402: din<=8'h8d; // STA $4011
+        16'h8403: din<=8'h11;
+        16'h8404: din<=8'h40;
         default: din<=8'hea; // NOP (also a defined DMA byte)
     endcase
 
     always @(posedge clk) if (!reset) begin
         cycle=cycle+1;
         if (!rw && addr==16'h4015) started=1;
+        if (!rw && addr==16'h4011) dac_written=1;
         if (rw && addr>=16'hc000 && addr<16'hfffa) begin
             if (!started) $fatal(1,"unexpected DMA before $4015: %h", addr);
             if (addr !== (boot==0 ? 16'hc000 : 16'hd080+16'(gets%33)))
@@ -55,15 +64,29 @@ module rp2a03_dmc_reset_tb;
     end
 
     task reboot(input integer next_boot);
-        reset=1; boot=next_boot; gets=0; started=0;
+        reset=1; boot=next_boot; gets=0; started=0; dac_written=0;
         repeat(4) @(negedge clk);
         if (dut.req !== 1'b0 || dut.nes.dm.active !== 1'b0 || dut.nes.dm.irq !== 1'b0)
             $fatal(1,"reset did not stop playback and clear pending IRQ");
         reset=0;
     endtask
 
+    task check_dac_reset(input [7:0] value);
+        direct_load=value;
+        reboot(4);
+        wait (dac_written);
+        // Let the CPU leave the write data phase before observing the DAC.
+        repeat(2) @(negedge clk);
+        if (dac !== value[6:0]) $fatal(1,"$4011 write %h: DAC=%h",value,dac);
+        reboot(4);
+        repeat(2) @(negedge clk);
+        if (dac !== {6'd0,value[0]})
+            $fatal(1,"$4011 write %h then reset: DAC=%h expected %h",value,dac,{6'd0,value[0]});
+    endtask
+
     initial begin
         reboot(0);
+        if (dac !== 7'd0) $fatal(1,"cold DAC did not start at zero");
         wait (gets==1);
         @(negedge clk);
         if (dut.req !== 1'b0 || dut.nes.dm.active !== 1'b0) $fatal(1,"cold sample did not end after one byte");
@@ -79,7 +102,12 @@ module rp2a03_dmc_reset_tb;
         @(negedge clk);
         if (dut.nes.dm.irq !== 1'b1) $fatal(1,"fixture did not assert a terminal DMC IRQ");
         reboot(3);
+        check_dac_reset(8'h40);
+        check_dac_reset(8'h41);
+        check_dac_reset(8'h7e);
+        check_dac_reset(8'h7f);
         $display("PASS package DMC reset: cold defaults; restarted $D080/33-byte sample loops at programmed rate; pending IRQ clears");
+        $display("PASS $4011 warm reset: 40/41/7e/7f produce 0/1/0/1 on the package DAC output");
         $finish;
     end
     initial #250000 $fatal(1,"DMC reset watchdog: boot=%0d gets=%0d",boot,gets);

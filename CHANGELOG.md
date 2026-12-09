@@ -5,6 +5,7 @@
 ## 1.1.1 (unreleased)
 
 - Preserve DMC `$4010`, `$4012`, and `$4013` configuration across package reset while stopping playback and clearing its pending IRQ. FPGA configuration still initializes these registers to zero.
+- Preserve bit 0 of the DMC DAC (`$4011`) across package reset while clearing bits 6:1. The DAC starts at zero on FPGA configuration.
 - Correct the mixer timing documentation: `unfiltered` updates at issue +2 and `sample` at issue +3. No mixer or resampler retiming.
 - Accept the first PCM frame on a filter mode change, preserve an in-flight frame, and check `pcm_valid` in the response and mode-switch regressions.
 - Stage and validate new pinned reference checkouts before publishing them. Failed downloads can be retried without altering any existing checkout.

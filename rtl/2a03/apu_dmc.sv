@@ -29,7 +29,7 @@ module apu_dmc(input wire clk,reset,phi,lock_channels,wr,input wire [4:0] addr,i
     reg [7:0] start_reg=0,length_reg=0;
     reg full,silent;
     reg [9:0] timer; // includes the initial traversal of the nine-bit frequency LFSR
-    reg [6:0] dac;
+    reg [6:0] dac=0;
     // W4011 directly loads the DAC during the write data phase, before the
     // trailing bus edge. Keep that value after the register is deselected.
     assign level=(phi && !reset && wr && addr==17) ? data[6:0] : dac;
@@ -45,7 +45,8 @@ module apu_dmc(input wire clk,reset,phi,lock_channels,wr,input wire [4:0] addr,i
         if (reset) begin
             timer<=1020;
             buffer_byte<=0; shift<=0; bit_index<=0; remaining<=0; full<=0; silent<=1;
-            dac<=0; irq<=0; dma_addr<=16'hc000;
+            // $4011 retains its low bit on reset, unlike at power-on.
+            dac[6:1]<=0; irq<=0; dma_addr<=16'hc000;
         end else if (phi) begin
             if (timer==0) begin
                 timer<={1'b0,period(index_reg)}-1'b1;
