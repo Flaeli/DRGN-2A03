@@ -4,7 +4,7 @@
 
 **A Dragon Silicon project by Flaeli & Hyperion**
 
-**Release 1.0**
+**Release 1.1**: adds the raw `unfiltered` mix output and an optional NES/Famicom output stage. See the [changelog](CHANGELOG.md).
 
 I set out to build my own CPU and instruction set for another project, then realized how neat it might be to stash a 2A03 and 6502 core inside the FPGA to run as a soundcard of sorts. I hope to get my projects into real silicon someday, and perhaps this is the first gateway. Rebuilding the chipset from public sources seemed like an attainable goal, and if you need a 2A03 core to toss on your FPGA, I hope this proves useful and saves you a bunch of time.
 
@@ -20,6 +20,7 @@ An independent Dragon Silicon implementation of the digital NTSC Ricoh RP2A03G: 
 - **APU:** two pulse channels with envelope, sweep and length counters; triangle with linear and length counters; noise with both LFSR modes; and DMC with direct level, playback, looping, DMA and IRQ. The frame sequencer supports four- and five-step operation. A fixed-point nonlinear mixer with a DC blocker provides a signed 16-bit sample alongside the raw DAC codes.
 - **DMA:** writes to `$4014` schedule OAM DMA; halt and parity alignment precede the 256 read/write pairs to `$2004`. DMC and OAM contend on one physical bus; a DMC get takes priority over a conflicting OAM get. Halt, dummy and alignment cycles can expose the held read to other devices. DMC fetch, terminal-count/IRQ and synchronous data return are distinct events.
 - **Interrupts and I/O:** active-low external IRQ and NMI; APU frame and DMC IRQs join the CPU interrupt path. `$4016` writes update the three OUT bits. `$4016`/`$4017` reads expose the controller selects and sample five external bits; external shift registers are not included. The digital bus keeper retains undriven bits with no decay. `$4015` status is read internally and does not replace the external pad byte. Diagnostic mode exposes DAC readback at `$4018`–`$401A` and triangle/lock control at `$401A`.
+- **Output stage (optional, 1.1):** the raw nonlinear mix is available as `unfiltered` (before the core's DC blocker). `rtl/output/` adds an exact-rate 48 kHz decimator (`apu_resample48`) and a console response filter (`apu_output_filter`: RAW, NES 90 Hz/440 Hz high-pass + 14 kHz low-pass, or Famicom 37 Hz high-pass) that uses two 9-bit multipliers and no block RAM.
 
 ## Source layout
 
@@ -36,9 +37,13 @@ rp2a03                    Package, reset sequencing and bus response
 │   └── apu_mixer         Nonlinear lookup tables and DC blocker
 ├── rp2a03_io             OUT, /OE, status mux and open bus
 └── rp2a03_m2             Digital M2 output
+
+rtl/output (optional)
+├── apu_resample48        Exact-rate decimation to 48 kHz in 2A03 time
+└── apu_output_filter     RAW / NES / FAMICOM console response at 48 kHz
 ```
 
-Compile all 13 `rtl/2a03/*.sv` files with `rp2a03` as the top. No synthesis defines or external memory initialization files are needed. `sim/` contains the standalone benches; `tools/` contains the runners and the mixer generator.
+Compile all 13 `rtl/2a03/*.sv` files with `rp2a03` as the top; add `rtl/output/*.sv` only if you use the output stage. No synthesis defines or external memory initialization files are needed. `sim/` contains the standalone benches; `tools/` contains the runners and the mixer generator.
 
 ## Integration
 
@@ -63,9 +68,35 @@ rp2a03 #(.REGISTER_RESPONSE(0)) core (
     .din(mem_rdata), .ext_selected(mem_selected && bus_read),
     .joy1(5'b0), .joy2(5'b0),
     .m2(), .noe1(), .noe2(), .out_pins(),
-    .sqa(), .sqb(), .triangle(), .noise(), .dmc(), .sample(audio_sample)
+    .sqa(), .sqb(), .triangle(), .noise(), .dmc(), .sample(audio_sample),
+    .unfiltered()
 );
 ```
+
+`sample` is the mix with a ~70 Hz DC blocker, ready to use. `unfiltered` (new in 1.1) is the same nonlinear mix with no DC blocker, for systems that apply their own output response. Both use the same pipeline timing. The port is appended last: named instances keep working, and positional instances need one extra trailing connection (an empty `,` is enough).
+
+### Optional output stage
+
+For 48 kHz audio with the console's output response, decimate the raw mix in 2A03 time and filter it:
+
+```systemverilog
+wire signed [15:0] raw_mix, pcm48, audio;
+wire pcm48_ce, audio_valid;
+// ... rp2a03 core ( ..., .unfiltered(raw_mix) );
+apu_resample48 rate (.clk(clk), .reset(reset), .phi(phi),
+                     .unfiltered(raw_mix), .pcm(pcm48), .pcm_ce(pcm48_ce));
+apu_output_filter tone (.clk(clk), .reset(reset), .sample_ce(pcm48_ce),
+                        .mode(2'd1),          // 0 RAW, 1 NES, 2 FAMICOM
+                        .sample(pcm48), .pcm(audio), .pcm_valid(audio_valid));
+```
+
+`apu_resample48` counts `phi`, not wall time: over any window it emits exactly ⌊cycles × 48000 / 1789773⌋ samples, each the mix level of its selected CPU cycle. Space `phi` at least four master clocks apart. It point-samples without an anti-alias filter, like most players. `apu_output_filter` needs at most 16 master clocks per sample, and a mode change clears its state. Put a FIFO after it if the consumer (I²S, USB) runs on wall time.
+
+### Running from memory that can stall
+
+If program or sample memory can stall (external flash, PSRAM, a cache), **don't** stall the core with `rdy`: that holds CPU reads while the APU keeps running, which shifts register writes against the sound. Instead **withhold `phi`** until the data is ready, so the whole chip (CPU, APU, DMA, frame counter) freezes together and nothing it can observe depends on memory latency. Let `phi` run faster than 1.789773 MHz afterwards to catch up, and pace the average with an audio FIFO between `apu_resample48` (2A03 time) and the output (wall time): run while the FIFO is below its high-water mark, hold otherwise. The output stream is then a deterministic function of the program alone.
+
+In the Dragon Silicon integration (songs streamed from SPI flash through a 4 KiB cache, 1,024-sample FIFO, minimum `phi` spacing of 7 master clocks at 50 MHz), simulation showed the 48 kHz output matching an all-RAM build **bit for bit** on real NSF tracks from a cold cache, and on synthetic worst-case access patterns under randomized flash latency, with zero FIFO underruns. On hardware, a 1 MiB bankswitched stress file streamed with zero underruns. That integration is not part of this repository; the pattern is.
 
 ## Build and verification
 
@@ -76,7 +107,22 @@ verilator --lint-only --top-module rp2a03 rtl/2a03/*.sv
 python3 tools/test_2a03.py
 ```
 
-Run gates individually with `python3 tools/test_cpu.py`, `python3 tools/apu_roms.py` (APU), or `python3 tools/apu_roms.py --cpu`, `--dma` or `--joy`. The first full run fetches the exact revisions in [PROVENANCE.md](PROVENANCE.md); allow about 2 GiB of free disk for local checkouts, decoded vector cache and simulator products. These stay under ignored `build/`. To check the complete generated mixer file, run `python3 tools/apu_tables.py --check`; omit `--check` to regenerate it.
+Run gates individually with `python3 tools/test_cpu.py`, `python3 tools/test_output.py` (output stage), `python3 tools/apu_roms.py` (APU), or `python3 tools/apu_roms.py --cpu`, `--dma` or `--joy`. The first full run fetches the exact revisions in [PROVENANCE.md](PROVENANCE.md); allow about 2 GiB of free disk for local checkouts, decoded vector cache and simulator products. These stay under ignored `build/`. To check the complete generated mixer file, run `python3 tools/apu_tables.py --check`; omit `--check` to regenerate it.
+
+### Release 1.1 results
+
+Full `tools/test_2a03.py` on 2026-12-09 (Python 3.13.5, Verilator 5.032, Icarus Verilog 12.0, GCC 14.2.0), exit 0, with
+pinned references identical to 1.0. Every 1.0 gate reproduced its 1.0 result:
+
+| Gate | Observed result |
+|---|---|
+| CPU instruction vectors | **2,560,000 / 2,560,000** |
+| CPU / APU / DMA / controller ROMs | **32 / 32**, **14 / 14**, **7 / 7**, **4 / 4**; controller characterization unchanged (59 conflicts, 14 errors per 1,000) |
+| Directed tests, lint, mixer tables | all pass, unchanged |
+| `apu_resample48` | 400,000 CPU cycles with random `phi` spacing of 4–28 master clocks → exactly **10,727** samples, each equal to its cycle's mixer level. A deliberately mis-timed variant (one edge early) is rejected. |
+| `apu_output_filter` | **15** step and tone cases, 153,984 samples: tones within **0.003 dB / 0.013°** of the analytic response; step error ≤ 8.9 LSB (limit 12) |
+
+The 1.0 table below is kept for reference.
 
 ### Initial release results
 
@@ -107,7 +153,7 @@ The FPGA evidence applies to the integrated build. The standalone release suite 
 
 The instruction vectors check bus address, direction and data per cycle, end registers and specified RAM. They are not an interrupt or DMA oracle. The ROM harness uses a fixed-phase, non-rendering PPU/I/O model with no mapper emulation; the controller ROMs happen to use fixed PRG and a single CHR bank. Controller conflict counts characterize that fixture, not all NES systems. The unstable `$AB` (LXA/ATX) expectation is intentionally the NES `$FF` behavior (A=X=operand); the harness adjusts the expected A/X/N/Z for just that opcode while retaining the vector bus checks. Other undocumented opcodes are deterministic; behavior on every part and at every voltage is not implied.
 
-Only tested timings and contention windows are qualified. Further work includes rare DMC stop/restart races and other 2A03/2A07 revisions. A digital M2 pulse and sampled I/O are not electrical pad timing; there is no oscillator, metastability, analog bus decay or original DAC/output network. The supplied mixer is an approximation, not a recreation of the console’s analog filtering.
+Only tested timings and contention windows are qualified. Further work includes rare DMC stop/restart races and other 2A03/2A07 revisions. A digital M2 pulse and sampled I/O are not electrical pad timing; there is no oscillator, metastability, analog bus decay or original DAC/output network. The mixer tables are the NESdev nonlinear approximation. The optional output filter models the documented first-order corners of the console output path, not its exact analog network, component tolerances or the Famicom expansion-audio path.
 
 ## References and license
 

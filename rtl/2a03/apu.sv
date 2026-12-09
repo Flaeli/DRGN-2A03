@@ -4,7 +4,9 @@ module apu(input wire clk,reset,phi,wr,rd,input wire [4:0] addr,input wire [7:0]
            output wire [7:0] status,output wire irq,output wire dma_req,dma_load,output wire [15:0] dma_addr,
            input wire test_write,dma_get,dma_ack,input wire [7:0] dma_data,
            output wire [3:0] sqa,sqb,triangle,noise,output wire [6:0] dmc,
-           output wire signed [15:0] sample);
+           output wire signed [15:0] sample
+           , output wire signed [15:0] unfiltered
+           );
     function automatic [7:0] length_value(input [4:0] idx);
         case (idx)
             0: length_value=10;
@@ -70,5 +72,7 @@ module apu(input wire clk,reset,phi,wr,rd,input wire [4:0] addr,input wire [7:0]
     apu_dmc dm(clk,reset,phi,lock_channels,wr,addr,data,dma_req,dma_load,dma_addr,dma_get,dma_ack,dma_data,dmc_active,dmc_irq,dmc);
     assign irq=frame_irq || dmc_irq;
     assign status={dmc_irq,frame_irq,1'b0,dmc_active,live};
-    apu_mixer mix(clk,reset,phi,sqa,sqb,triangle,noise,dmc,sample);
+    apu_mixer mix(clk,reset,phi,sqa,sqb,triangle,noise,dmc,sample
+                  ,unfiltered
+                  );
 endmodule

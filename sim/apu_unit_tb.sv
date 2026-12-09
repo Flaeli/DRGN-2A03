@@ -13,7 +13,7 @@ module apu_unit_tb;
     wire [6:0] d;
     wire signed [15:0] sample;
     apu dut(clk,reset,phi,wr,rd,addr,data,status,irq,req,load_sample,dma_addr,1'b0,
-            use_dma ? fetch : get,use_dma ? returned : ack,dma_data,a,b,t,n,d,sample);
+            use_dma ? fetch : get,use_dma ? returned : ack,dma_data,a,b,t,n,d,sample,);
     apu_dma dma(.clk(clk),.reset(reset),.phi(phi),.req(req),.load_sample(load_sample),
                 .cpu_addr(wr ? {11'h200,addr} : 16'h8000),.sample_addr(dma_addr),.cpu_rw(!wr),
                 .cpu_out(data),.bus_response(dma_data),.addr(),.rw(),.dout(),.ready(),

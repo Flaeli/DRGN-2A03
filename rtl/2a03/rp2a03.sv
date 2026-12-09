@@ -7,7 +7,9 @@ module rp2a03 #(parameter REGISTER_RESPONSE=0)(input wire clk,reset,phi,nirq,nnm
     input wire [7:0] din, input wire ext_selected,input wire [4:0] joy1,joy2,
     output wire m2,noe1,noe2,output wire [2:0] out_pins,
     output wire [3:0] sqa,sqb,triangle,noise,output wire [6:0] dmc,
-    output wire signed [15:0] sample);
+    output wire signed [15:0] sample
+    , output wire signed [15:0] unfiltered
+    );
     wire [15:0] cpu_addr,dma_addr;
     wire [7:0] cpu_out,response,status;
     wire cpu_rw,dma_ready,fetch,ack,req,load_sample,irq,sync;
@@ -45,7 +47,9 @@ module rp2a03 #(parameter REGISTER_RESPONSE=0)(input wire clk,reset,phi,nirq,nnm
     wire io_write=io_page && !cpu_rw;
     wire test_write=test_mode && io_write && addr[4:0]==26;
     apu nes(clk,reset,phi,io_write,io_page && rw,addr[4:0],dout,status,irq,
-            req,load_sample,dma_addr,test_write,fetch,ack,bus_byte,sqa,sqb,triangle,noise,dmc,sample);
+            req,load_sample,dma_addr,test_write,fetch,ack,bus_byte,sqa,sqb,triangle,noise,dmc,sample
+            ,unfiltered
+            );
     rp2a03_io io(clk,reset,phi,test_mode,io_page,rw,addr[4:0],dout,din,ext_selected,
                  joy1,joy2,status,sqa,sqb,triangle,noise,dmc,out_pins,noe1,noe2,response);
     rp2a03_m2 clock_pin(clk,reset,phi,test_mode,m2);

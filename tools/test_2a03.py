@@ -29,7 +29,8 @@ def main():
                   ('apu_roms.py', '--cpu'), ('apu_roms.py',),
                   ('apu_roms.py', '--dma'), ('apu_roms.py', '--joy')]:
         check(sys.executable, ROOT / 'tools' / entry[0], *entry[1:])
-    print('PASS Dragon 2A03: lint, six directed runs, tables, CPU vectors, CPU/APU/DMA/controller ROMs')
+    check(sys.executable, ROOT / 'tools/test_output.py')
+    print('PASS Dragon 2A03: lint, six directed runs, tables, CPU vectors, CPU/APU/DMA/controller ROMs, output stage')
 
 
 if __name__ == '__main__':
