@@ -96,8 +96,6 @@ apu_output_filter tone (.clk(clk), .reset(reset), .sample_ce(pcm48_ce),
 
 If program or sample memory can stall (external flash, PSRAM, a cache), **don't** stall the core with `rdy`: that holds CPU reads while the APU keeps running, which shifts register writes against the sound. Instead **withhold `phi`** until the data is ready, so the whole chip (CPU, APU, DMA, frame counter) freezes together and nothing it can observe depends on memory latency. Let `phi` run faster than 1.789773 MHz afterwards to catch up, and pace the average with an audio FIFO between `apu_resample48` (2A03 time) and the output (wall time): run while the FIFO is below its high-water mark, hold otherwise. The output stream is then a deterministic function of the program alone.
 
-In the Dragon Silicon integration (songs streamed from SPI flash through a 4 KiB cache, 1,024-sample FIFO, minimum `phi` spacing of 7 master clocks at 50 MHz), simulation showed the 48 kHz output matching an all-RAM build **bit for bit** on real NSF tracks from a cold cache, and on synthetic worst-case access patterns under randomized flash latency, with zero FIFO underruns. On hardware, a 1 MiB bankswitched stress file streamed with zero underruns. That integration is not part of this repository; the pattern is.
-
 ## Build and verification
 
 Use Python 3, Git, Icarus Verilog (`iverilog` and `vvp`), Verilator with `--timing` support, GNU Make and a C++ toolchain. From the repository root:
@@ -143,9 +141,9 @@ The separate Verilator ROM-bench builds emitted nonfatal `TIMESCALEMOD` warnings
 
 ## FPGA bench validation
 
-The same 13 production RTL files shipped here were fitted in the E3r DragonSound USB integration on an Intel Cyclone 10 LP (`10CL016YE144C8G`). On December 7, 2026, the integrated image passed the JTAG IDCODE and BYPASS checks and loaded into the FPGA without an SVF mismatch. After reset, audio traveled from the FPGA over I²S to a Pico USB audio bridge. Flaeli listened to every segment of the test sequence and confirmed it sounded correct. This was an end-to-end playback check on physical hardware, not an exhaustive electrical or cycle-level test.
+The same 13 production RTL files shipped here were fitted in an integrated sound build on an Intel Cyclone 10 LP (`10CL016YE144C8G`). On December 7, 2026, the integrated image passed the JTAG IDCODE and BYPASS checks and loaded into the FPGA without an SVF mismatch. After reset, audio traveled from the FPGA over I²S to a Pico USB audio bridge. Flaeli listened to every segment of the test sequence and confirmed it sounded correct. This was an end-to-end playback check on physical hardware, not an exhaustive electrical or cycle-level test.
 
-In a separate simulation regression, the E3 and E3r board-level I²S renders matched byte for byte across 959,999 signed 16-bit stereo frames at 48 kHz. This compared two simulated builds, **not** a physical FPGA capture against simulation.
+In a separate simulation regression, two successive revisions of that build matched in their board-level I²S renders, byte for byte across 959,999 signed 16-bit stereo frames at 48 kHz. This compared two simulated builds, **not** a physical FPGA capture against simulation.
 
 The FPGA evidence applies to the integrated build. The standalone release suite above was run in simulation; no new standalone bitstream was fitted or loaded for this release. Board files, bitstreams, and audio are not included.
 
