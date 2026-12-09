@@ -2,14 +2,16 @@
 // Copyright 2026 Flaeli (Dragon Silicon)
 //
 // Optional console output response for the Dragon 2A03 at 48 kHz.
-// mode 0 RAW      pass-through (pcm = sample, pcm_valid = sample_ce)
+// mode 0 RAW      pass-through (queued one clock if a filtered result is due)
 // mode 1 NES      first-order high-pass 90 Hz, high-pass 440 Hz, low-pass 14 kHz
 // mode 2 FAMICOM  first-order high-pass 37 Hz
 // Corners follow the NESdev "APU Mixer" page. Bilinear one-pole sections with
 // prewarped coefficients, sequenced through one 18x18 multiply (two 9-bit
 // multiplier elements on Cyclone 10 LP) and no block RAM. Feed it the raw mix
-// (rp2a03 `unfiltered`) at 48 kHz, e.g. from apu_resample48; each sample needs
-// at most 16 master clocks. A mode change or reset clears the filter state.
+// (rp2a03 `unfiltered`) at 48 kHz, e.g. from apu_resample48; space sample_ce
+// at least 16 rising edges apart.
+// Select mode with sample_ce. A new mode starts with zero history, and an
+// in-flight sample completes in the mode in which it was accepted.
 module apu_output_filter (
     input wire clk, reset, sample_ce,
     input wire [1:0] mode,
@@ -44,12 +46,13 @@ module apu_output_filter (
     reg signed [15:0] filtered;
     reg filtered_valid;
 
-    assign pcm = mode == RAW ? sample : filtered;
-    assign pcm_valid = mode == RAW ? sample_ce : filtered_valid;
+    wire raw_input = state == IDLE && mode == RAW && sample_ce;
+    assign pcm = mode == RAW && !filtered_valid ? sample : filtered;
+    assign pcm_valid = !reset && (filtered_valid || raw_input);
     always @(posedge clk) begin
         filtered_valid <= 0;
-        if (reset || active_mode != mode) begin
-            active_mode <= mode;
+        if (reset) begin
+            active_mode <= RAW;
             state <= IDLE;
             stage <= 0;
             x <= 0;
@@ -58,10 +61,23 @@ module apu_output_filter (
             z2 <= 0;
             filtered <= 0;
         end else case (state)
-            IDLE: if (sample_ce && mode != RAW) begin
-                x <= {{2{sample[15]}}, sample, 11'b0};
-                stage <= 0;
-                state <= DIFFERENCE;
+            IDLE: if (sample_ce) begin
+                if (active_mode != mode) begin
+                    active_mode <= mode;
+                    z0 <= 0;
+                    z1 <= 0;
+                    z2 <= 0;
+                end
+                if (mode != RAW) begin
+                    x <= {{2{sample[15]}}, sample, 11'b0};
+                    stage <= 0;
+                    state <= DIFFERENCE;
+                end else if (filtered_valid) begin
+                    // The consumer takes the previous frame on this edge.
+                    // Save this RAW frame for the next edge instead of masking it.
+                    filtered <= sample;
+                    filtered_valid <= 1;
+                end
             end
             DIFFERENCE: begin
                 difference <= {x[28], x} - {z[28], z};

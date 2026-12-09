@@ -31,7 +31,8 @@ module apu_unit_tb;
     end endtask
     task reload_after_write(input integer offset,input bit rewrite,output integer cycles);
         begin
-            fresh; put(16,8'h8f); put(19,1); put(21,16);
+            // Program the retained registers explicitly; keep the original start parity.
+            fresh; put(16,8'h8f); put(18,0); put(19,1); tick; put(21,16);
             if(dma.load_delay==0) $fatal(1,"sample start did not arm load delay");
             while(dut.dm.bit_index!=7 || dut.dm.timer!=2) tick;
             repeat(offset) tick;
@@ -120,7 +121,7 @@ module apu_unit_tb;
             reload_after_write(i,1,rewrite_delay);
             if(control_delay!=rewrite_delay) $fatal(1,"reload moved at offset %d",i);
         end
-        fresh;put(16,8'h0f);put(21,16);
+        fresh;put(16,8'h0f);put(18,0);put(19,0);put(21,16);
         while(!returned) tick;
         if(dut.dm.active!==0 || dut.dm.full!==1) $fatal(1,"terminal restart setup");
         put(21,16);

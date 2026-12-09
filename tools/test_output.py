@@ -23,13 +23,17 @@ def main():
           ROOT / 'rtl/2a03/apu_mixer.sv', ROOT / 'rtl/output/apu_resample48.sv',
           ROOT / 'sim/apu_resample48_tb.sv')
     check('vvp', '-n', exe)
+    exe = BUILD / 'filter_modes.vvp'
+    check('iverilog', '-g2012', '-s', 'apu_output_modes_tb', '-o', exe,
+          ROOT / 'rtl/output/apu_output_filter.sv', ROOT / 'sim/apu_output_modes_tb.sv')
+    check('vvp', '-n', exe)
     check(sys.executable, ROOT / 'tools/check_output_filter.py', 'generate', BUILD)
     exe = BUILD / 'filter.vvp'
     check('iverilog', '-g2012', '-s', 'apu_output_filter_tb', '-o', exe,
           ROOT / 'rtl/output/apu_output_filter.sv', ROOT / 'sim/apu_output_filter_tb.sv')
     check('vvp', '-n', exe, cwd=BUILD)
     check(sys.executable, ROOT / 'tools/check_output_filter.py', 'check', BUILD)
-    print('PASS output stage: lint, resampler count/alignment, RAW/NES/FAMICOM filter responses')
+    print('PASS output stage: lint, port timing, resampler count/alignment, filter valid/mode changes and responses')
 
 
 if __name__ == '__main__':

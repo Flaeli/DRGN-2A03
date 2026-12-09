@@ -6,6 +6,8 @@
 
 **Release 1.1**: adds the raw `unfiltered` mix output and an optional NES/Famicom output stage. See the [changelog](CHANGELOG.md).
 
+**1.1.1 patch (unreleased):** preserves DMC sample configuration across reset, fixes output filter mode changes, and makes fresh reference downloads retryable.
+
 I set out to build my own CPU and instruction set for another project, then realized how neat it might be to stash a 2A03 and 6502 core inside the FPGA to run as a soundcard of sorts. I hope to get my projects into real silicon someday, and perhaps this is the first gateway. Rebuilding the chipset from public sources seemed like an attainable goal, and if you need a 2A03 core to toss on your FPGA, I hope this proves useful and saves you a bunch of time.
 
 My testbed is [this Altera Cyclone 10 LP (10CL016) dev board](https://www.amazon.com/gp/product/B0F4QJW8GY) with an I²S interface to get sound out. The core uses about 3,470 of the chip's 15,408 logic elements, so there should be room for the PPU (coming soon) as well. Good luck, and I hope you make something fun and wonderful from this. —Flaeli
@@ -49,6 +51,8 @@ Compile all 13 `rtl/2a03/*.sv` files with `rp2a03` as the top; add `rtl/output/*
 
 Use one master `clk` and a `phi` **clock enable**, not a second clock. Pulse `phi` once per NTSC CPU cycle (approximately 1.789773 MHz). `reset` is active high and synchronous: hold it across a rising and a falling master edge to reset both the main logic and controller strobes. Keep asynchronous inputs within your design's synchronization and timing budget.
 
+Package reset stops DMC playback and clears its pending IRQ but retains `$4010`, `$4012`, and `$4013`. These registers start at zero at FPGA configuration via HDL register initialization; a target that does not implement power-up initialization must provide equivalent power-on state or have software initialize them before starting playback.
+
 `addr`, `rw` (1 = read), and `dout` describe the **arbitrated physical transaction** at the rising edge with `phi=1`. Attach memory and side effects there, including for DMA and repeated reads. Assert `ext_selected` for a read responder at the *issuing* address, not for the delayed response. Capture external read data into `din` on that same edge and hold it until the next enabled edge. Do not use CPU `rdy` to gate external memory: it holds CPU reads, not writes or DMA. `REGISTER_RESPONSE=0` permits consecutive enables; `REGISTER_RESPONSE=1` captures the resolved response on idle master edges, so provide stable data at least one such edge before the next `phi`.
 
 For controller I/O, settle `phi` and the bus decode before the preceding falling edge of `clk`; `/OE1` and `/OE2` are latched there. Return `joy1`/`joy2` in time for the enabled rising edge. The selects can hold across adjacent reads or briefly change as DMA changes the address, reproducing the tested G-revision controller bit deletion. For M2 use a periodic, sparse enable (up to 256 master clocks between enables); 24 gives 15 high master clocks per period. The default dense configuration can run bus cycles with `phi=1`, but M2 then stays low. Audio `sample` is registered three master edges after its `phi` issue edge.
@@ -73,7 +77,7 @@ rp2a03 #(.REGISTER_RESPONSE(0)) core (
 );
 ```
 
-`sample` is the mix with a ~70 Hz DC blocker, ready to use. `unfiltered` (new in 1.1) is the same nonlinear mix with no DC blocker, for systems that apply their own output response. Both use the same pipeline timing. The port is appended last: named instances keep working, and positional instances need one extra trailing connection (an empty `,` is enough).
+`sample` is the mix with a ~70 Hz DC blocker, ready to use. `unfiltered` (new in 1.1) is the same nonlinear mix with no DC blocker, for systems that apply their own output response. If `phi` is sampled at rising edge E, `unfiltered` updates just after E+2 and `sample` just after E+3. This timing is unchanged from 1.1. With consecutive enables, delay `unfiltered` by one master clock if you need both values for the same CPU cycle in parallel. The port is appended last: named instances keep working, and positional instances need one extra trailing connection (an empty `,` is enough).
 
 ### Optional output stage
 
@@ -90,7 +94,9 @@ apu_output_filter tone (.clk(clk), .reset(reset), .sample_ce(pcm48_ce),
                         .sample(pcm48), .pcm(audio), .pcm_valid(audio_valid));
 ```
 
-`apu_resample48` counts `phi`, not wall time: over any window it emits exactly ⌊cycles × 48000 / 1789773⌋ samples, each the mix level of its selected CPU cycle. Space `phi` at least four master clocks apart. It point-samples without an anti-alias filter, like most players. `apu_output_filter` needs at most 16 master clocks per sample, and a mode change clears its state. Put a FIFO after it if the consumer (I²S, USB) runs on wall time.
+`apu_resample48` counts `phi`, not wall time: over any window it emits exactly ⌊cycles × 48000 / 1789773⌋ samples, each the mix level of its selected CPU cycle. Space `phi` at least four master clocks apart. It point-samples without an anti-alias filter, like most players.
+
+For `apu_output_filter`, space `sample_ce` pulses at least 16 master clocks apart and set `mode` to the desired mode on the input edge. The first sample in a different mode starts with zero filter history; changing `mode` does not discard a sample already in flight. Sample `pcm` on each rising edge with `pcm_valid` high (two consecutive high edges carry two frames). RAW normally passes through on the input edge; if a previous filtered frame is due on that edge, the RAW frame follows one clock later. Reset discards pending frames. Put a FIFO after the filter if the consumer (I²S, USB) runs on wall time.
 
 ### Running from memory that can stall
 
@@ -106,6 +112,8 @@ python3 tools/test_2a03.py
 ```
 
 Run gates individually with `python3 tools/test_cpu.py`, `python3 tools/test_output.py` (output stage), `python3 tools/apu_roms.py` (APU), or `python3 tools/apu_roms.py --cpu`, `--dma` or `--joy`. The first full run fetches the exact revisions in [PROVENANCE.md](PROVENANCE.md); allow about 2 GiB of free disk for local checkouts, decoded vector cache and simulator products. These stay under ignored `build/`. To check the complete generated mixer file, run `python3 tools/apu_tables.py --check`; omit `--check` to regenerate it.
+
+New reference downloads use an atomic no-replace directory rename (Linux, macOS, or Windows on a supporting filesystem). If a checkout left by an older fetcher is incomplete, the tool leaves it untouched; inspect it and move it aside before retrying.
 
 ### Release 1.1 results
 
@@ -141,7 +149,7 @@ The separate Verilator ROM-bench builds emitted nonfatal `TIMESCALEMOD` warnings
 
 ## FPGA bench validation
 
-The same 13 production RTL files shipped here were fitted in an integrated sound build on an Intel Cyclone 10 LP (`10CL016YE144C8G`). On December 7, 2026, the integrated image passed the JTAG IDCODE and BYPASS checks and loaded into the FPGA without an SVF mismatch. After reset, audio traveled from the FPGA over I²S to a Pico USB audio bridge. Flaeli listened to every segment of the test sequence and confirmed it sounded correct. This was an end-to-end playback check on physical hardware, not an exhaustive electrical or cycle-level test.
+The 13 production RTL files from release 1.1 were fitted in an integrated sound build on an Intel Cyclone 10 LP (`10CL016YE144C8G`). On December 7, 2026, the integrated image passed the JTAG IDCODE and BYPASS checks and loaded into the FPGA without an SVF mismatch. After reset, audio traveled from the FPGA over I²S to a Pico USB audio bridge. Flaeli listened to every segment of the test sequence and confirmed it sounded correct. This was an end-to-end playback check on physical hardware, not an exhaustive electrical or cycle-level test.
 
 In a separate simulation regression, two successive revisions of that build matched in their board-level I²S renders, byte for byte across 959,999 signed 16-bit stereo frames at 48 kHz. This compared two simulated builds, **not** a physical FPGA capture against simulation.
 

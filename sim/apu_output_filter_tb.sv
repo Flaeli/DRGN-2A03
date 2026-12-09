@@ -8,9 +8,23 @@ module apu_output_filter_tb;
     reg [1:0] mode = 0;
     reg signed [15:0] sample = 0;
     wire signed [15:0] pcm;
-    apu_output_filter dut (.pcm_valid(), .*);
+    wire pcm_valid;
+    apu_output_filter dut (.*);
 
     integer input_file, output_file, result, value, selection, index;
+    integer frames = 0;
+    always @(posedge clk) if (!reset) begin
+        case (pcm_valid)
+            1'b0: ;
+            1'b1: begin
+                if ($isunknown(pcm)) $fatal(1, "invalid PCM data");
+                $fdisplay(output_file, "%0d", $signed(pcm));
+                frames++;
+            end
+            default: $fatal(1, "unknown pcm_valid");
+        endcase
+    end
+
     initial begin
         input_file = $fopen("filter.in", "r");
         output_file = $fopen("filter.out", "w");
@@ -36,8 +50,7 @@ module apu_output_filter_tb;
             @(negedge clk);
             sample_ce = 0;
             repeat (16) @(negedge clk);
-            if (dut.state != 0) $fatal(1, "filter failed to finish before next sample");
-            $fdisplay(output_file, "%0d", $signed(pcm));
+            if (frames != index+1) $fatal(1, "expected %0d pcm_valid beats, got %0d", index+1, frames);
         end
         $fatal(1, "filter stimulus exceeded limit");
     end

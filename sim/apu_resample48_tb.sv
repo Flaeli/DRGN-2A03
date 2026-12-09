@@ -24,6 +24,25 @@ module apu_resample48_tb;
     initial begin
         repeat (4) @(negedge clk);
         reset = 0;
+        // Prime both ports with silence, then issue distinct levels on two
+        // consecutive enables. Observe the published +2/+3 port latencies.
+        phi = 1;
+        @(negedge clk); phi = 0;
+        repeat (4) @(negedge clk);
+        phi = 1; p1 = 1;
+        @(negedge clk);
+        if ({unfiltered,sample} !== {16'd0,16'd0}) $fatal(1,"issue edge changed mix");
+        p1 = 2;
+        @(negedge clk); phi = 0;
+        if ({unfiltered,sample} !== {16'd0,16'd0}) $fatal(1,"mix changed before issue + 2");
+        @(negedge clk);
+        if ({unfiltered,sample} !== {16'd380,16'd0}) $fatal(1,"first raw sample latency");
+        @(negedge clk);
+        if ({unfiltered,sample} !== {16'd752,16'd380}) $fatal(1,"adjacent enables aliased");
+        @(negedge clk);
+        if ({unfiltered,sample} !== {16'd752,16'd752}) $fatal(1,"second DC-blocked sample latency");
+        reset = 1;
+        @(negedge clk); reset = 0;
         repeat (4) @(negedge clk);
         for (i = 0; i < CYCLES; i++) begin
             // Present new channel levels and issue phi.

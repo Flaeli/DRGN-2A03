@@ -16,8 +16,10 @@ def check(*cmd):
 
 def main():
     BUILD.mkdir(exist_ok=True, parents=True)
+    check(sys.executable, ROOT / 'tools/test_fetch_refs.py')
     check('verilator', '--lint-only', '--top-module', 'rp2a03', *RTL)
     benches = [('apu_unit_tb', ()), ('apu_dma_tb', ()), ('rp2a03_io_tb', ()),
+               ('rp2a03_dmc_reset_tb', ()),
                ('rp2a03_oe_tb', ('-Prp2a03_oe_tb.SPARSE=1',)),
                ('rp2a03_oe_tb', ('-Prp2a03_oe_tb.SPARSE=1', '-Prp2a03_oe_tb.REGISTER_RESPONSE=0')),
                ('rp2a03_oe_tb', ('-Prp2a03_oe_tb.SPARSE=0',))]
@@ -30,7 +32,7 @@ def main():
                   ('apu_roms.py', '--dma'), ('apu_roms.py', '--joy')]:
         check(sys.executable, ROOT / 'tools' / entry[0], *entry[1:])
     check(sys.executable, ROOT / 'tools/test_output.py')
-    print('PASS Dragon 2A03: lint, six directed runs, tables, CPU vectors, CPU/APU/DMA/controller ROMs, output stage')
+    print('PASS Dragon 2A03: reference fetch, lint, seven directed runs, tables, CPU vectors, CPU/APU/DMA/controller ROMs, output stage')
 
 
 if __name__ == '__main__':

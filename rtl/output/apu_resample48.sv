@@ -9,8 +9,8 @@
 // only delayed. Put a FIFO after it if the consumer runs on wall time.
 //
 // Connect `unfiltered` from rp2a03; pcm_ce pulses for one master clock when
-// that value belongs to the selected CPU cycle (three master edges after its
-// phi, matching the mixer pipeline). phi must be spaced >= 4 master clocks.
+// that value belongs to the selected CPU cycle. Both are ready just after
+// issue + 2 and can be captured at issue + 3. phi spacing must be >= 4 clocks.
 // Point sampling: no anti-alias filter (the APU's own square waves alias, as
 // in most players); feed pcm into apu_output_filter for the console response.
 module apu_resample48 #(

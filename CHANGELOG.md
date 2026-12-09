@@ -2,9 +2,16 @@
 <!-- Copyright 2026 Flaeli (Dragon Silicon) -->
 # Changelog
 
+## 1.1.1 (unreleased)
+
+- Preserve DMC `$4010`, `$4012`, and `$4013` configuration across package reset while stopping playback and clearing its pending IRQ. FPGA configuration still initializes these registers to zero.
+- Correct the mixer timing documentation: `unfiltered` updates at issue +2 and `sample` at issue +3. No mixer or resampler retiming.
+- Accept the first PCM frame on a filter mode change, preserve an in-flight frame, and check `pcm_valid` in the response and mode-switch regressions.
+- Stage and validate new pinned reference checkouts before publishing them. Failed downloads can be retried without altering any existing checkout.
+
 ## 1.1 (2026-12-09)
 
-- **`unfiltered` output on `rp2a03`:** the nonlinear mix before the DC blocker, with the same timing as `sample`.
+- **`unfiltered` output on `rp2a03`:** the nonlinear mix before the DC blocker, one master clock ahead of `sample`.
   CPU, APU, DMA and I/O behavior is unchanged. **Compatibility:** the port is appended last on `rp2a03`, `apu` and
   `apu_mixer`. Named connections keep working (add `.unfiltered()` to silence unconnected-port lint). Positional
   instantiations need one extra trailing connection (an empty `,` is enough), or tools such as Icarus reject them.
