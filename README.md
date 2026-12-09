@@ -6,7 +6,7 @@
 
 I set out to build my own CPU and instruction set for another project, then realized how neat it might be to stash a 2A03 and 6502 core inside the FPGA to run as a soundcard of sorts. I hope to get my projects into real silicon someday, and perhaps this is the first gateway. Rebuilding the chipset from public sources seemed like an attainable goal, and if you need a 2A03 core to toss on your FPGA, I hope this proves useful and saves you a bunch of time.
 
-My testbed is [this Altera Cyclone 10 LP (10CL016) dev board](https://www.amazon.com/gp/product/B0F4QJW8GY) with an I²S interface to get sound out. The core uses about X of the chip's 15,408 logic elements, so there should be room for a PPU as well. Good luck, and I hope you make something fun and wonderful from this. —Flaeli
+My testbed is [this Altera Cyclone 10 LP (10CL016) dev board](https://www.amazon.com/gp/product/B0F4QJW8GY) with an I²S interface to get sound out. The core uses about 3,470 of the chip's 15,408 logic elements, so there should be room for the PPU (coming soon) as well. Good luck, and I hope you make something fun and wonderful from this. —Flaeli
 
 Developed under Flaeli’s direction with AI assistance from Hyperion and coding agents. AI assistance included writing RTL and test code, debugging, documentation, and release review. See [Provenance](PROVENANCE.md) for the sources and verification process.
 
