@@ -94,7 +94,7 @@ apu_output_filter tone (.clk(clk), .reset(reset), .sample_ce(pcm48_ce),
                         .sample(pcm48), .pcm(audio), .pcm_valid(audio_valid));
 ```
 
-`apu_resample48` counts `phi`, not wall time: over any window it emits exactly ⌊cycles × 48000 / 1789773⌋ samples, each the mix level of its selected CPU cycle. Space `phi` at least four master clocks apart. It point-samples without an anti-alias filter, like most players.
+`apu_resample48` counts `phi`, not wall time: starting from phase zero, after N cycles it has emitted ⌊N × 48000 / 1789773⌋ samples, allowing for its fixed output pipeline. Each sample is the mix level of its selected CPU cycle. An arbitrary observation window inherits the accumulator phase, so a short window can contain one more or one fewer sample. Space `phi` at least four master clocks apart. It point-samples without an anti-alias filter, like most players.
 
 For `apu_output_filter`, space `sample_ce` pulses at least 16 master clocks apart and set `mode` to the desired mode on the input edge. The first sample in a different mode starts with zero filter history; changing `mode` does not discard a sample already in flight. Sample `pcm` on each rising edge with `pcm_valid` high (two consecutive high edges carry two frames). RAW normally passes through on the input edge; if a previous filtered frame is due on that edge, the RAW frame follows one clock later. Reset discards pending frames. Put a FIFO after the filter if the consumer (I²S, USB) runs on wall time.
 
@@ -149,11 +149,11 @@ The separate Verilator ROM-bench builds emitted nonfatal `TIMESCALEMOD` warnings
 
 ## FPGA bench validation
 
-The 13 production RTL files from release 1.1 were fitted in an integrated sound build on an Intel Cyclone 10 LP (`10CL016YE144C8G`). On December 7, 2026, the integrated image passed the JTAG IDCODE and BYPASS checks and loaded into the FPGA without an SVF mismatch. After reset, audio traveled from the FPGA over I²S to a Pico USB audio bridge. Flaeli listened to every segment of the test sequence and confirmed it sounded correct. This was an end-to-end playback check on physical hardware, not an exhaustive electrical or cycle-level test.
+An integrated sound build containing the 2A03 RTL of December 7, 2026, before the 1.0 extraction, was fitted on an Intel Cyclone 10 LP (`10CL016YE144C8G`). On that date, the integrated image passed the JTAG IDCODE and BYPASS checks and loaded into the FPGA without an SVF mismatch. After reset, audio traveled from the FPGA over I²S to a Pico USB audio bridge. Flaeli listened to every segment of the test sequence and confirmed it sounded correct. This was an end-to-end playback check on physical hardware, not an exhaustive electrical or cycle-level test.
 
 In a separate simulation regression, two successive revisions of that build matched in their board-level I²S renders, byte for byte across 959,999 signed 16-bit stereo frames at 48 kHz. This compared two simulated builds, **not** a physical FPGA capture against simulation.
 
-The FPGA evidence applies to the integrated build. The standalone release suite above was run in simulation; no new standalone bitstream was fitted or loaded for this release. Board files, bitstreams, and audio are not included.
+The FPGA evidence applies to that integrated build. The `unfiltered` port and `rtl/output/` stage added in 1.1, and the 1.1.1 DMC reset changes, are verified in simulation only. The standalone release suite above was run in simulation; no new standalone bitstream was fitted or loaded for this release. Board files, bitstreams, and audio are not included.
 
 ## Accuracy boundaries
 

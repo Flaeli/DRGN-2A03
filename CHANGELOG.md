@@ -9,6 +9,8 @@
 - Correct the mixer timing documentation: `unfiltered` updates at issue +2 and `sample` at issue +3. No mixer or resampler retiming.
 - Accept the first PCM frame on a filter mode change, preserve an in-flight frame, and check `pcm_valid` in the response and mode-switch regressions.
 - Stage and validate new pinned reference checkouts before publishing them. Failed downloads can be retried without altering any existing checkout.
+- Correct two README statements: the decimator sample count holds from phase zero, not over an arbitrary window, and the December 7 FPGA bench used the pre-1.0 integrated RTL, not the 1.1 files.
+- **Provenance:** name the models and agents used and how authorship divides; list the development-time source exposure, including a previously unlisted NES_MiSTer module listing; summarize a third-party similarity audit against ten projects.
 
 ## 1.1 (2026-12-09)
 
